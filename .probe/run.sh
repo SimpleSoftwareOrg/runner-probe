@@ -26,7 +26,7 @@ setup)
   t3=$(now)
   sed -i 's/docker run --rm/docker run --rm --network host/' .github/ci/in-image.sh
   grep -q -- '--network host' .github/ci/in-image.sh
-  cp "$probe/cache.buckconfig" .github/ci/cache.buckconfig
+  cp "$probe/cache.buckconfig" .buckconfig.local
   cp "$probe/inside.sh" .github/ci/probe-inside.sh
   # the cache-only execution platform: run locally, look up and upload to the remote cache
   f=gate/toolchains/platforms.bzl

@@ -3,7 +3,7 @@
 set -uo pipefail
 mode="$1" out="$2"
 shift 2
-flags=(--config-file .github/ci/cache.buckconfig --target-platforms "toolchains//:linux_$mode" --console simple)
+flags=(--target-platforms "toolchains//:linux_$mode" --console simple)
 b=gate/tools/buck2
 code=0
 : > "$out.actions"
