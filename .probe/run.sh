@@ -85,6 +85,7 @@ build)
   echo "TIMING buck-total $((e-s)) exit $code" | tee -a "$logs/stages.txt"
   cp "$out".phases "$out".*.err "$out".listing "$logs/" 2>/dev/null || true
   awk '/^PHASE/{ if ($3=="start") st[$2]=$4; else printf "PHASEWALL %s %d s exit %s\n", $2, $4-st[$2], $6 }' "$out.phases" | tee -a "$logs/stages.txt" || true
+  [ -s "$out.listing" ] && { .github/ci/results.sh "$out.listing" .github/ci/quarantine.txt "$logs/results.report" 2>&1 | head -n 15 | sed 's/^/RESULTS /' | tee -a "$logs/stages.txt" || true; }
   [ -s "$out.actions" ] && zstd -q -T2 "$out.actions" -o "$logs/actions.jsonl.zst" || true
   [ -s "$out.actions" ] && jq -r '.Event.data.SpanEnd | select(.data.ActionExecution) | .data.ActionExecution | [.name.category, (.allows_cache_upload|tostring), (.execution_kind|tostring), (.cache_upload_result|tostring), ((.wall_time_us//0)/1000000)] | @tsv' "$out.actions" | awk -F'\t' '{k=$1" upl="$2" kind="$3" upres="$4; n[k]++; w[k]+=$5} END{for(k in n) printf "ACTSUM %s n=%d wall=%.0f\n", k, n[k], w[k]}' | sort | tee -a "$logs/stages.txt" || true
   group="/sys/fs/cgroup$(sed -n 's/^0:://p' /proc/self/cgroup)"

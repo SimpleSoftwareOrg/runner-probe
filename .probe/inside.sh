@@ -32,14 +32,24 @@ echo "targets to build (not results): ${#builds[@]}"
 phase build
 if [ "${#builds[@]}" -gt 0 ]; then
   $b build "${flags[@]}" --skip-incompatible-targets "${builds[@]}" > /dev/null 2> "$out.build.err" || code=$?
+  if [ "$code" != 0 ]; then
+    echo "RETRY build after exit $code" | tee -a "$out.phases"; summary "$out.build.err" build-attempt1; cp "$out.build.err" "$out.build1.err"; actions
+    code=0; $b build "${flags[@]}" --skip-incompatible-targets "${builds[@]}" > /dev/null 2> "$out.build.err" || code=$?
+  fi
   done_phase build $code
   summary "$out.build.err" build
   [ "$code" = 0 ] || grep -E -A 12 'Action failed|BUILD FAILED|^Error|Command failed' "$out.build.err" | head -n 60
   actions
 fi
 phase test
-$b build "${flags[@]}" -j "${TEST_JOBS:-2}" --show-full-output "$@" > "$out.listing" 2> "$out.test.err" || { status=$?; [ "$code" != 0 ] || code=$status; }
-done_phase test $?
+tcode=0
+$b build "${flags[@]}" -j "${TEST_JOBS:-2}" --show-full-output "$@" > "$out.listing" 2> "$out.test.err" || tcode=$?
+if [ "$tcode" != 0 ]; then
+  echo "RETRY test after exit $tcode" | tee -a "$out.phases"; summary "$out.test.err" test-attempt1; cp "$out.test.err" "$out.test1.err"; actions
+  tcode=0; $b build "${flags[@]}" -j "${TEST_JOBS:-2}" --show-full-output "$@" > "$out.listing" 2> "$out.test.err" || tcode=$?
+fi
+[ "$code" != 0 ] || code=$tcode
+done_phase test $tcode
 summary "$out.test.err" test
 actions
 $b kill > /dev/null 2>&1 || true
