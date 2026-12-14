@@ -1,4 +1,7 @@
 {"include":[
-{"name":"warm-release","mode":"release","phase":"warm","shard":0,"shards":1,"change":"none","maxgb":60,"storage":"zstd","restore":"rc-release-v1","save":""},
-{"name":"leaf-release","mode":"release","phase":"leaf","shard":0,"shards":1,"change":"leaf","maxgb":60,"storage":"zstd","restore":"rc-release-v1","save":""},
-{"name":"header-release","mode":"release","phase":"header","shard":0,"shards":1,"change":"header","maxgb":60,"storage":"zstd","restore":"rc-release-v1","save":""}]}
+{"name":"warm-san","mode":"san","phase":"warm","shard":0,"shards":1,"change":"none","maxgb":60,"storage":"zstd","restore":"rc-san-v1","save":""},
+{"name":"leaf-san","mode":"san","phase":"leaf","shard":0,"shards":1,"change":"leaf","maxgb":60,"storage":"zstd","restore":"rc-san-v1","save":""},
+{"name":"header-san","mode":"san","phase":"header","shard":0,"shards":1,"change":"header","maxgb":60,"storage":"zstd","restore":"rc-san-v1","save":""},
+{"name":"code-san","mode":"san","phase":"code","shard":0,"shards":1,"change":"code","maxgb":60,"storage":"zstd","restore":"rc-san-v1","save":""},
+{"name":"code-release","mode":"release","phase":"code","shard":0,"shards":1,"change":"code","maxgb":60,"storage":"zstd","restore":"rc-release-v1","save":""},
+{"name":"control-release-nocache","mode":"release","phase":"control","shard":0,"shards":1,"change":"none","maxgb":1,"storage":"zstd","nocache":"1","restore":"","save":""}]}

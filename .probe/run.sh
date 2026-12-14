@@ -26,16 +26,18 @@ setup)
   t3=$(now)
   sed -i 's/docker run --rm/docker run --rm --network host/' .github/ci/in-image.sh
   grep -q -- '--network host' .github/ci/in-image.sh
-  cp "$probe/cache.buckconfig" .buckconfig.local
+  if [ "${NOCACHE:-}" = 1 ]; then touch .probe-nocache; else cp "$probe/cache.buckconfig" .buckconfig.local; fi
   cp "$probe/inside.sh" .github/ci/probe-inside.sh
   # the cache-only execution platform: run locally, look up and upload to the remote cache
   f=gate/toolchains/platforms.bzl
+  if [ "${NOCACHE:-}" != 1 ]; then
   sed -i 's/^    cache_links = True,/&\n    c_compiler_allow_cache_upload = True,\n    cxx_compiler_allow_cache_upload = True,/' gate/toolchains/BUCK
   grep -c compiler_allow_cache_upload gate/toolchains/BUCK
   sed -i 's/native\.cxx_library(/native.cxx_library(\n        archive_allow_cache_upload = True,/; s/native\.cxx_binary(/native.cxx_binary(\n        allow_cache_upload = True,/; s/native\.cxx_test(/native.cxx_test(\n        allow_cache_upload = True,/' gate/rules/c.bzl gate/rules/third_party.bzl
   grep -c 'allow_cache_upload = True' gate/rules/c.bzl gate/rules/third_party.bzl
   sed -i 's/local_enabled = False,/local_enabled = True,/; s/remote_enabled = True,/remote_enabled = False,\n            remote_cache_enabled = True,\n            allow_cache_uploads = True,/' "$f"
-  grep -n -B2 -A6 'local_enabled' "$f"
+  [ "${NOCACHE:-}" = 1 ] || grep -n -B2 -A6 'local_enabled' "$f"
+  fi
   curl -fsSL --retry 3 -o "$brbin" https://github.com/buchgr/bazel-remote/releases/download/v2.6.4/bazel-remote-2.6.4-linux-amd64
   [ "$(sha256sum < "$brbin" | cut -c1-64)" = "$br_sha" ]
   chmod 755 "$brbin"
@@ -63,6 +65,9 @@ build)
   case "${CHANGE:-none}" in
     leaf) printf '\n' >> apps/demo/exit/load/demo_load.c ;;
     header) printf '\n' >> lib/base/core/buf.h ;;
+    code)
+      sed -i 's/memcmp(hay.ptr + i, needle.ptr, needle.len) == 0/memcmp(needle.ptr, hay.ptr + i, needle.len) == 0/' lib/base/core/src/str.c
+      git diff --stat ;;
   esac
   git ls-files '*BUCK' | grep -v '^gate/' | sed 's#/BUCK$##' | sort -u > "$logs/packages.txt"
   if [ "${SHARDS:-1}" -gt 1 ]; then

@@ -31,6 +31,7 @@ jobs:
       CHANGE: ${{ matrix.change }}
       MAXGB: ${{ matrix.maxgb }}
       STORAGE: ${{ matrix.storage }}
+      NOCACHE: ${{ matrix.nocache }}
     defaults:
       run:
         shell: bash --noprofile --norc -euo pipefail {0}

@@ -4,6 +4,7 @@ set -uo pipefail
 mode="$1" out="$2"
 shift 2
 flags=(--target-platforms "toolchains//:linux_$mode" --console simple)
+[ ! -e .probe-nocache ] || flags+=(--config-file .github/ci/local.buckconfig)
 b=gate/tools/buck2
 code=0
 : > "$out.actions"
