@@ -32,6 +32,8 @@ setup)
   f=gate/toolchains/platforms.bzl
   sed -i 's/^    cache_links = True,/&\n    c_compiler_allow_cache_upload = True,\n    cxx_compiler_allow_cache_upload = True,/' gate/toolchains/BUCK
   grep -c compiler_allow_cache_upload gate/toolchains/BUCK
+  sed -i 's/native\.cxx_library(/native.cxx_library(\n        archive_allow_cache_upload = True,/; s/native\.cxx_binary(/native.cxx_binary(\n        exe_allow_cache_upload = True,/; s/native\.cxx_test(/native.cxx_test(\n        exe_allow_cache_upload = True,/' gate/rules/c.bzl gate/rules/third_party.bzl
+  grep -c 'allow_cache_upload = True' gate/rules/c.bzl gate/rules/third_party.bzl
   sed -i 's/local_enabled = False,/local_enabled = True,/; s/remote_enabled = True,/remote_enabled = False,\n            remote_cache_enabled = True,\n            allow_cache_uploads = True,/' "$f"
   grep -n -B2 -A6 'local_enabled' "$f"
   curl -fsSL --retry 3 -o "$brbin" https://github.com/buchgr/bazel-remote/releases/download/v2.6.4/bazel-remote-2.6.4-linux-amd64
