@@ -72,7 +72,7 @@ build)
   s=$(now)
   code=0
   if [ "${PHASE:-}" = smoke ]; then
-    PROBE_SMOKE=1 .github/ci/in-image.sh .github/ci/probe-inside.sh "$MODE" "$out" simple//lib/drv/blobs: || code=$?
+    touch .probe-smoke; .github/ci/in-image.sh .github/ci/probe-inside.sh "$MODE" "$out" simple//lib/drv/blobs: || code=$?
   else
     # shellcheck disable=SC2086
     .github/ci/in-image.sh .github/ci/probe-inside.sh "$MODE" "$out" $patterns || code=$?

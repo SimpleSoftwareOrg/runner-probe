@@ -12,7 +12,7 @@ actions() { $b log show 2> /dev/null | grep '"SpanEnd".*"ActionExecution"' >> "$
 phase() { echo "PHASE $1 start $(date +%s)" >> "$out.phases"; }
 done_phase() { echo "PHASE $1 end $(date +%s) exit $2" >> "$out.phases"; }
 summary() { grep -E 'Commands:|Cache hits:|Network:|Time elapsed|BUILD (SUCCEEDED|FAILED)|Uploaded|Remote' "$1" | tail -n 12 | sed "s/^/[$2] /"; }
-if [ "${PROBE_SMOKE:-}" = 1 ]; then
+if [ -e .probe-smoke ]; then
   for round in 1 2; do
     phase "smoke$round"
     $b build "${flags[@]}" --skip-incompatible-targets "$@" > /dev/null 2> "$out.smoke$round.err"; rc=$?
