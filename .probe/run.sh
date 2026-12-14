@@ -30,8 +30,8 @@ setup)
   cp "$probe/inside.sh" .github/ci/probe-inside.sh
   # the cache-only execution platform: run locally, look up and upload to the remote cache
   f=gate/toolchains/platforms.bzl
-  sed -i 's/^    cache_links = True,/&\n    c_compiler_allow_cache_upload = True,\n    cxx_compiler_allow_cache_upload = True,\n    archive_allow_cache_upload = True,/' gate/toolchains/BUCK
-  grep -c archive_allow_cache_upload gate/toolchains/BUCK
+  sed -i 's/^    cache_links = True,/&\n    c_compiler_allow_cache_upload = True,\n    cxx_compiler_allow_cache_upload = True,/' gate/toolchains/BUCK
+  grep -c compiler_allow_cache_upload gate/toolchains/BUCK
   sed -i 's/local_enabled = False,/local_enabled = True,/; s/remote_enabled = True,/remote_enabled = False,\n            remote_cache_enabled = True,\n            allow_cache_uploads = True,/' "$f"
   grep -n -B2 -A6 'local_enabled' "$f"
   curl -fsSL --retry 3 -o "$brbin" https://github.com/buchgr/bazel-remote/releases/download/v2.6.4/bazel-remote-2.6.4-linux-amd64
