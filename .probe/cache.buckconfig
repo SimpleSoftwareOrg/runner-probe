@@ -3,6 +3,7 @@
 
 [buck2]
   digest_algorithms = SHA256
+  default_allow_cache_upload = true
 
 [buck2_re_client]
   engine_address = grpc://127.0.0.1:9092
