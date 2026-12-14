@@ -68,7 +68,7 @@ build)
   fi
   patterns="$(awk '{ print "simple//" $0 ":" }' "$logs/mypackages.txt" | tr '\n' ' ')"
   echo "packages: $(wc -l < "$logs/mypackages.txt")"
-  out="$RUNNER_TEMP/probe-out"
+  mkdir -p "$RUNNER_TEMP/home"; out="$RUNNER_TEMP/home/probe-out"
   s=$(now)
   code=0
   if [ "${PHASE:-}" = smoke ]; then
