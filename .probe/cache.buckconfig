@@ -1,0 +1,11 @@
+[build]
+  execution_platforms = toolchains//:platforms
+
+[buck2]
+  digest_algorithms = SHA256
+
+[buck2_re_client]
+  engine_address = grpc://127.0.0.1:9092
+  action_cache_address = grpc://127.0.0.1:9092
+  cas_address = grpc://127.0.0.1:9092
+  tls = false

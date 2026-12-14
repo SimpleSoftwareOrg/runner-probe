@@ -1,0 +1,61 @@
+name: cache-probe
+on:
+  push:
+    branches: [cicd/cache-probe]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.p.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        run: echo "matrix=$(jq -c . .probe/plan.json)" >> "$GITHUB_OUTPUT"
+  job:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    name: ${{ matrix.name }}
+    env:
+      MODE: ${{ matrix.mode }}
+      PHASE: ${{ matrix.phase }}
+      SHARD: ${{ matrix.shard }}
+      SHARDS: ${{ matrix.shards }}
+      CHANGE: ${{ matrix.change }}
+      MAXGB: ${{ matrix.maxgb }}
+    defaults:
+      run:
+        shell: bash --noprofile --norc -euo pipefail {0}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore cache
+        if: matrix.restore != ''
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/brcache
+          key: ${{ matrix.restore }}
+          fail-on-cache-miss: true
+      - name: Setup
+        run: .probe/run.sh setup
+      - name: Build
+        timeout-minutes: 335
+        run: .probe/run.sh build
+      - name: Save cache
+        if: always() && matrix.save != ''
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/brcache
+          key: ${{ matrix.save }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: logs-${{ matrix.name }}
+          path: ${{ runner.temp }}/probe-logs
+          retention-days: 7
