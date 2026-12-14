@@ -1,0 +1,259 @@
+name: bench
+# CPU benchmark of a standard hosted runner: same pinned inputs and the same script as the workstation and the farm Xeons.
+on:
+  push:
+    branches: [bench]
+  workflow_dispatch:
+jobs:
+  bench:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: host
+        run: |
+          echo "job ${{ matrix.n }} runner=$RUNNER_NAME image=$ImageOS/$ImageVersion $(date -u +%FT%TZ)"
+          lscpu
+          nproc
+          grep MemTotal /proc/meminfo
+          lsblk -d -o NAME,ROTA,SIZE,MODEL,TRAN
+          df -h / /mnt || true
+          uname -a
+          cat /proc/loadavg
+      - name: download
+        run: |
+          mkdir -p "$HOME/in"
+          TIMEFORMAT='TIME download_llvm %R %U %S'
+          time curl -fsSL -o "$HOME/in/LLVM-19.1.7-Linux-X64.tar.xz" https://github.com/llvm/llvm-project/releases/download/llvmorg-19.1.7/LLVM-19.1.7-Linux-X64.tar.xz
+          TIMEFORMAT='TIME download_sysroot %R %U %S'
+          time curl -fsSL -o "$HOME/in/sysroot-bullseye.tar.xz" https://commondatastorage.googleapis.com/chrome-linux-sysroot/f851add76bdae472fb6c94b4f920bc4a132d85ac607951391297f636af7e934e
+      - name: bench
+        run: |
+          cat > "$HOME/bench.sh" << 'BENCH_EOF'
+          #!/bin/bash
+          # bench.sh WORK LLVM_TARBALL SYSROOT_TARBALL [PHASES]
+          # Identical on every host. PHASES: any of setup,file,compile,test (default all).
+          set -euo pipefail
+          W=$1
+          LT=$2
+          ST=$3
+          PHASES=${4:-setup,file,compile,test}
+          REPS=${REPS:-3}
+          COMMIT=b5c60e5e9d13c5e2760acf2103b345b6113c1c95
+          URL=https://github.com/SimpleSoftwareOrg/c-rigor-gate
+          LSHA=4a5ec53951a584ed36f80240f6fbf8fdd46b4cf6c7ee87cc2d5018dc37caf679
+          SSHA=f851add76bdae472fb6c94b4f920bc4a132d85ac607951391297f636af7e934e
+          N=$(nproc)
+          export LC_ALL=C
+          mkdir -p "$W"
+          OUT=$W/results.txt
+          TIMEFORMAT='%R %U %S'
+
+          log() { echo "$*" | tee -a "$OUT"; }
+          load() { log "LOAD $1 $(cut -d' ' -f1-3 /proc/loadavg)"; }
+          has() { case ",$PHASES," in *",$1,"*) return 0 ;; esac; return 1; }
+
+          tm() {
+            local label=$1
+            shift
+            local tf=$W/.t
+            { time "$@" > "$W/.cmd.log" 2>&1 ; } 2> "$tf" || { echo "FAILED $label"; tail -20 "$W/.cmd.log"; exit 1; }
+            log "TIME $label $(cat "$tf")"
+          }
+
+          info() {
+            log "HOST $(hostname) nproc=$N"
+            log "CPU $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//')"
+            log "MEM $(grep MemTotal /proc/meminfo | tr -s ' ')"
+            log "KERNEL $(uname -r)"
+            log "OS $(grep PRETTY_NAME /etc/os-release | cut -d= -f2)"
+            log "TOOLS $(git --version) / $(tar --version | head -1) / $(xz --version | head -1)"
+            log "DISK $(df -h "$W" | tail -1 | tr -s ' ')"
+            log "LIBC $(ldd --version | head -1)"
+            log "SMT $(cat /sys/devices/system/cpu/smt/active 2>/dev/null || echo na) threads_per_core=$(lscpu | grep -i 'thread(s) per core' | tr -s ' ' | cut -d: -f2)"
+          }
+
+          MEMBERS=$W/members.txt
+          members() {
+            local p=LLVM-19.1.7-Linux-X64/
+            local rt=${p}lib/clang/19/lib/x86_64-unknown-linux-gnu/
+            {
+              for b in clang-19 lld ld.lld llvm-ar llvm-ranlib llvm-nm llvm-objcopy llvm-strip llvm-objdump llvm-cov llvm-profdata llvm-symbolizer; do echo "${p}bin/$b"; done
+              echo "${p}lib/clang/19/include"
+              for r in clang_rt.crtbegin.o clang_rt.crtend.o libclang_rt.builtins.a libclang_rt.asan.a libclang_rt.asan.a.syms libclang_rt.asan_static.a \
+                libclang_rt.asan-preinit.a libclang_rt.ubsan_standalone.a libclang_rt.ubsan_standalone.a.syms libclang_rt.lsan.a libclang_rt.fuzzer.a \
+                libclang_rt.fuzzer_interceptors.a libclang_rt.profile.a libclang_rt.msan.a libclang_rt.msan.a.syms libclang_rt.tsan.a libclang_rt.tsan.a.syms; do
+                echo "$rt$r"
+              done
+            } > "$MEMBERS"
+          }
+
+          clone() {
+            local d=$1
+            rm -rf "$d"
+            mkdir -p "$d"
+            git -C "$d" init -q
+            git -C "$d" remote add origin "$URL"
+            git -C "$d" fetch -q --depth 1 origin "$COMMIT"
+            git -C "$d" checkout -q FETCH_HEAD
+          }
+
+          unpack() {
+            local d=$1
+            rm -rf "$d"
+            mkdir -p "$d"
+            tar -xf "$LT" -C "$d" --no-same-owner --strip-components=1 --wildcards --no-wildcards-match-slash -T "$MEMBERS"
+          }
+
+          setup() {
+            log "SHA llvm $(sha256sum "$LT" | cut -c1-64)"
+            log "SHA sysroot $(sha256sum "$ST" | cut -c1-64)"
+            [ "$(sha256sum "$LT" | cut -c1-64)" = "$LSHA" ] || { echo "bad llvm tarball"; exit 1; }
+            [ "$(sha256sum "$ST" | cut -c1-64)" = "$SSHA" ] || { echo "bad sysroot tarball"; exit 1; }
+            members
+            [ -x "$W/llvm/bin/clang-19" ] || unpack "$W/llvm"
+            if [ ! -d "$W/sys/usr/include" ]; then mkdir -p "$W/sys"; tar -xf "$ST" -C "$W/sys" --no-same-owner; fi
+            [ -d "$W/src/native" ] || clone "$W/src"
+            log "SHA clang-19 $(sha256sum "$W/llvm/bin/clang-19" | cut -c1-64)"
+            log "COMMIT $(git -C "$W/src" rev-parse HEAD)"
+            log "CLANG $("$W/llvm/bin/clang-19" --version | head -1)"
+          }
+
+          filephase() {
+            members
+            load file-before
+            local i
+            for i in $(seq 1 "$REPS"); do
+              tm "clone_r$i" clone "$W/fh/clone$i"
+              tm "unpack_r$i" unpack "$W/fh/llvm$i"
+            done
+            log "SIZE clone $(du -sk "$W/fh/clone1" | cut -f1)KB files=$(find "$W/fh/clone1" -type f | wc -l) llvm_subset $(du -sk "$W/fh/llvm1" | cut -f1)KB"
+            rm -rf "$W/fh"
+            load file-after
+          }
+
+          DIRS="src scan grade command generate mutate"
+          CFLAGS="--target=x86_64-unknown-linux-gnu -nostdinc -fdebug-compilation-dir=. -fcoverage-compilation-dir=."
+          tus() {
+            local d
+            for d in $DIRS; do ls "native/$d"/*.c; done | grep -v '^native/scan/main.c$' | sort
+          }
+
+          writecc() {
+            cat > "$W/cc1.sh" << EOF
+          #!/bin/bash
+          o=\$2/\$(echo "\$1" | tr / _).o
+          exec "$W/llvm/bin/clang-19" $CFLAGS -resource-dir="$W/llvm/lib/clang/19" -isystem "$W/llvm/lib/clang/19/include" \
+            -isystem "$W/sys/usr/include/x86_64-linux-gnu" -isystem "$W/sys/usr/include" \
+            -Xclang -fdebug-compilation-dir -Xclang . \
+            -Inative/src -Inative/scan -Inative/grade -Inative/command -Inative/generate -Inative/mutate -Inative/proctree -Inative/isolate -Inative/tests \
+            -O2 -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 \
+            -std=c17 -Wall -Wextra -Wpedantic -Werror -Wconversion -Wsign-conversion -Wshadow -Wcast-qual -Wcast-align -Wcast-function-type \
+            -Wvla -Wexpansion-to-defined -Wframe-larger-than=512 -Wformat=2 -Wnull-dereference -Wimplicit-fallthrough \
+            -c "\$1" -o "\$o"
+          EOF
+          }
+
+          COPIES=${COPIES:-4}
+          compile_all() {
+            local j=$1 o=$2 c=${3:-1} k
+            rm -rf "$o"
+            for k in $(seq 1 "$c"); do mkdir -p "$o/$k"; done
+            for k in $(seq 1 "$c"); do tus | sed "s|\$| $o/$k|"; done | xargs -P "$j" -n 2 bash "$W/cc1.sh"
+          }
+
+          compilephase() {
+            cd "$W/src"
+            writecc
+            local count
+            count=$(tus | wc -l)
+            log "TUS $count bytes=$(tus | xargs cat | wc -c)"
+            load compile-before
+            local i
+            for i in $(seq 1 "$REPS"); do
+              tm "compile_j1_r$i" compile_all 1 "$W/objj1"
+            done
+            log "OBJSHA $(cat "$W/objj1/1"/*.o | sha256sum | cut -c1-16) n=$(ls "$W/objj1/1" | wc -l)"
+            load compile-mid
+            for i in $(seq 1 "$REPS"); do
+              tm "compile_j${N}_x${COPIES}_r$i" compile_all "$N" "$W/objjn" "$COPIES"
+            done
+            log "OBJSHA $(cat "$W/objjn/$COPIES"/*.o | sha256sum | cut -c1-16) n=$(ls "$W/objjn/$COPIES" | wc -l)"
+            rm -rf "$W/objj1" "$W/objjn"
+            load compile-after
+          }
+
+          TESTS="json_test toml_test regex_test pyparse_test unicode_test pyint_test entropy_test code_lines_test look_test sha256_test archive_test arena_test"
+          LD="--target=x86_64-unknown-linux-gnu -fuse-ld=lld -rtlib=libgcc -unwindlib=libgcc"
+          buildtests() {
+            cd "$W/src"
+            writecc
+            local o=$W/obj/1 b=$W/tbin
+            [ -f "$o/native_src_json_read.c.o" ] || compile_all "$N" "$W/obj"
+            mkdir -p "$b"
+            bash "$W/cc1.sh" native/tests/vectors.c "$b"
+            local t d libs=""
+            for d in $DIRS; do
+              rm -f "$b/lib$d.a"
+              "$W/llvm/bin/llvm-ar" rcsD "$b/lib$d.a" "$o"/native_${d}_*.o
+              libs="$libs $b/lib$d.a"
+            done
+            for t in $TESTS; do
+              bash "$W/cc1.sh" "native/tests/$t.c" "$b"
+              LD_LIBRARY_PATH=${LDSHIM:-} "$W/llvm/bin/clang-19" $LD -resource-dir="$W/llvm/lib/clang/19" --sysroot="$W/sys" \
+                --gcc-install-dir="$W/sys/usr/lib/gcc/x86_64-linux-gnu/10" --ld-path="$W/llvm/bin/ld.lld" \
+                -o "$b/$t" "$b/native_tests_$t.c.o" "$b/native_tests_vectors.c.o" -Wl,--start-group $libs -Wl,--end-group -lm
+            done
+            log "TESTSHA $(cat "$b"/*_test | sha256sum | cut -c1-16)"
+          }
+
+          LOOPS=${LOOPS:-12}
+          RUNTESTS="json_test toml_test unicode_test pyint_test entropy_test code_lines_test look_test sha256_test archive_test arena_test"
+          suite() {
+            local b=$W/tbin i t
+            cd "$W/src"
+            for i in $(seq 1 "$LOOPS"); do
+              for t in $RUNTESTS; do
+                "$b/$t" native/tests > /dev/null
+              done
+            done
+          }
+          suite_par() {
+            local k pids=()
+            for k in $(seq 1 "$1"); do suite & pids+=($!); done
+            for k in "${pids[@]}"; do wait "$k"; done
+          }
+
+          testphase() {
+            buildtests
+            load test-before
+            local i
+            for i in $(seq 1 "$REPS"); do
+              tm "test_x1_r$i" suite
+            done
+            load test-mid
+            for i in $(seq 1 "$REPS"); do
+              tm "test_x${N}_r$i" suite_par "$N"
+            done
+            load test-after
+          }
+
+          log "=== bench $(date -u +%FT%TZ) phases=$PHASES reps=$REPS loops=$LOOPS"
+          info
+          setup
+          if has file; then filephase; fi
+          if has compile; then compilephase; fi
+          if has test; then testphase; fi
+          log "MEMPEAK $(cat "/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup | head -1)/memory.peak" 2>/dev/null || echo na)"
+          log "=== done $(date -u +%FT%TZ)"
+          BENCH_EOF
+          echo "bench.sh sha256 $(sha256sum "$HOME/bench.sh" | cut -c1-64) expected f80cf12f783744cc998e6bc440d71a53f94dd3a1b173054118b000368a441b53"
+          bash "$HOME/bench.sh" "$HOME/w" "$HOME/in/LLVM-19.1.7-Linux-X64.tar.xz" "$HOME/in/sysroot-bullseye.tar.xz"
+      - name: results
+        if: always()
+        run: |
+          echo "job ${{ matrix.n }} runner=$RUNNER_NAME"
+          cat "$HOME/w/results.txt"
