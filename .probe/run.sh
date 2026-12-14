@@ -46,7 +46,7 @@ build)
   cd "$root"
   mkdir -p "$cache"
   echo "cache dir at start: $(du -sk "$cache" | cut -f1) KiB, $(find "$cache" -type f | wc -l) files"
-  "$brbin" --dir "$cache" --max_size "${MAXGB:-30}" --grpc_address 127.0.0.1:9092 --http_address 127.0.0.1:9093 > "$logs/bazel-remote.log" 2>&1 &
+  "$brbin" --dir "$cache" --max_size "${MAXGB:-30}" --storage_mode "${STORAGE:-zstd}" --grpc_address 127.0.0.1:9092 --http_address 127.0.0.1:9093 > "$logs/bazel-remote.log" 2>&1 &
   brpid=$!
   t0=$(now)
   for _ in $(seq 1 600); do curl -fs http://127.0.0.1:9093/status > /dev/null 2>&1 && break; sleep 1; done

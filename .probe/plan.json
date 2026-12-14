@@ -1,1 +1,3 @@
-{"include":[{"name":"smoke","mode":"release","phase":"smoke","shard":0,"shards":1,"change":"none","maxgb":5,"restore":"","save":""}]}
+{"include":[
+{"name":"smoke-zstd","mode":"release","phase":"smoke","shard":0,"shards":1,"change":"none","maxgb":5,"storage":"zstd","restore":"","save":""},
+{"name":"smoke-uncompressed","mode":"release","phase":"smoke","shard":0,"shards":1,"change":"none","maxgb":5,"storage":"uncompressed","restore":"","save":""}]}

@@ -30,6 +30,7 @@ jobs:
       SHARDS: ${{ matrix.shards }}
       CHANGE: ${{ matrix.change }}
       MAXGB: ${{ matrix.maxgb }}
+      STORAGE: ${{ matrix.storage }}
     defaults:
       run:
         shell: bash --noprofile --norc -euo pipefail {0}
