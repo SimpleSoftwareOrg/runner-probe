@@ -18,7 +18,7 @@ if [ -e .probe-smoke ]; then
     $b build "${flags[@]}" --skip-incompatible-targets "$@" > /dev/null 2> "$out.smoke$round.err"; rc=$?
     done_phase "smoke$round" $rc
     tail -n 25 "$out.smoke$round.err"
-    $b log show 2> /dev/null | grep '"SpanEnd".*"ActionExecution"' | wc -l
+    actions
     $b kill > /dev/null 2>&1 || true
     $b clean 2>&1 | tail -n 2 || true
     rm -rf buck-out

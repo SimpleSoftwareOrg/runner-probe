@@ -30,6 +30,8 @@ setup)
   cp "$probe/inside.sh" .github/ci/probe-inside.sh
   # the cache-only execution platform: run locally, look up and upload to the remote cache
   f=gate/toolchains/platforms.bzl
+  sed -i 's/^    cache_links = True,/&\n    c_compiler_allow_cache_upload = True,\n    cxx_compiler_allow_cache_upload = True,\n    archive_allow_cache_upload = True,/' gate/toolchains/BUCK
+  grep -c archive_allow_cache_upload gate/toolchains/BUCK
   sed -i 's/local_enabled = False,/local_enabled = True,/; s/remote_enabled = True,/remote_enabled = False,\n            remote_cache_enabled = True,\n            allow_cache_uploads = True,/' "$f"
   grep -n -B2 -A6 'local_enabled' "$f"
   curl -fsSL --retry 3 -o "$brbin" https://github.com/buchgr/bazel-remote/releases/download/v2.6.4/bazel-remote-2.6.4-linux-amd64
@@ -82,7 +84,7 @@ build)
   cp "$out".phases "$out".*.err "$out".listing "$logs/" 2>/dev/null || true
   awk '/^PHASE/{ if ($3=="start") st[$2]=$4; else printf "PHASEWALL %s %d s exit %s\n", $2, $4-st[$2], $6 }' "$out.phases" | tee -a "$logs/stages.txt" || true
   [ -s "$out.actions" ] && zstd -q -T2 "$out.actions" -o "$logs/actions.jsonl.zst" || true
-  grep -ci 'llvm' "$out.actions" 2>/dev/null || true
+  [ -s "$out.actions" ] && jq -r '.Event.data.SpanEnd | select(.data.ActionExecution) | .data.ActionExecution | [.name.category, (.allows_cache_upload|tostring), (.execution_kind|tostring), (.cache_upload_result|tostring), ((.wall_time_us//0)/1000000)] | @tsv' "$out.actions" | awk -F'\t' '{k=$1" upl="$2" kind="$3" upres="$4; n[k]++; w[k]+=$5} END{for(k in n) printf "ACTSUM %s n=%d wall=%.0f\n", k, n[k], w[k]}' | sort | tee -a "$logs/stages.txt" || true
   group="/sys/fs/cgroup$(sed -n 's/^0:://p' /proc/self/cgroup)"
   awk -F'\t' 'NR>1{ if (min==""||$3<min) min=$3; if ($4>maxd) maxd=$4; if ($2>maxm) maxm=$2 } END{ print "PEAK mem_used_mib " maxm " min_avail_mib " min " disk_used_gib_max " maxd }' "$logs/samples.tsv" | tee -a "$logs/stages.txt"
   echo "bazel-remote VmHWM: $(grep VmHWM /proc/$brpid/status)" | tee -a "$logs/stages.txt"
